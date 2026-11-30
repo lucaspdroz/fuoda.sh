@@ -93,6 +93,60 @@ fuoda.sh success
 fuoda.sh ssh --serve :2222                      # conecte do Windows: ssh localhost -p 2222
 ```
 
+## Rodando nativo no Windows (.exe)
+
+### Compilar
+
+O áudio (malgo/miniaudio → WASAPI) exige CGO, então é preciso um gcc mingw-w64. O jeito mais simples é compilar dentro do Docker (não precisa de gcc no host). Na raiz do projeto:
+
+```powershell
+docker build -f Dockerfile.windows -o dist .    # ou: make windows
+.\dist\fuoda.sh.exe play -test success
+```
+
+O executável sai em `dist\fuoda.sh.exe`. Feche qualquer `fuoda.sh.exe` em execução antes de recompilar (`Get-Process fuoda.sh`), senão o Windows trava o arquivo e o build falha com `Access is denied`.
+
+Alternativa nativa: instale um gcc mingw-w64 e rode (reabra o terminal depois do `winget` para o gcc entrar no `PATH`):
+
+```powershell
+winget install BrechtSanders.WinLibs.POSIX.UCRT
+$env:CGO_ENABLED = "1"
+go build -trimpath -ldflags="-s -w" -o dist\fuoda.sh.exe .\cmd\fuoda.sh
+```
+
+Coloque o `fuoda.sh.exe` numa pasta do `PATH` (ex.: `%USERPROFILE%\bin`). Configurações e temas ficam em `%USERPROFILE%\.config\fuoda.sh` e `%USERPROFILE%\.local\share\fuoda.sh`, igual ao Linux.
+
+### Emojis e acentos no Windows
+
+- **Use o Windows Terminal** (`winget install Microsoft.WindowsTerminal`). O console antigo (conhost), que abre o cmd/PowerShell por padrão no Windows 10, não desenha emojis.
+- **Code page:** consoles em 437/850 corrompem o UTF-8 vindo do servidor. O `fuoda.sh connect` troca o console para UTF-8 sozinho enquanto o ssh roda. Para o `ssh` puro, adicione ao `$PROFILE` do PowerShell:
+  `[Console]::InputEncoding = [Console]::OutputEncoding = [Text.UTF8Encoding]::new()` (no cmd: `chcp 65001`).
+- O Git Bash (mintty) já é UTF-8, mas desenha emojis em preto e branco e com largura errada.
+
+### Servidor SSH no Windows
+
+Use o **Windows Terminal** (o conhost antigo não renderiza bem as bordas/emojis):
+
+```powershell
+fuoda.sh.exe ssh --keygen
+fuoda.sh.exe ssh --serve :2222
+ssh localhost -p 2222          # OpenSSH nativo do Windows
+```
+
+Depois do handshake, o shell aberto é o `pwsh.exe` (PowerShell 7) se existir, senão `powershell.exe`, senão `cmd.exe`. Para forçar outro: `$env:FUODA_SHELL="C:\Program Files\Git\bin\bash.exe"`.
+
+### Cliente SSH com som (`connect`)
+
+`fuoda.sh connect` roda o `ssh` do sistema no terminal atual e, quando a sessão termina, toca `success` (saída 0) ou `error` (qualquer outra). O código de saída do ssh é repassado. Todos os argumentos depois das opções do fuoda vão direto para o `ssh`:
+
+```powershell
+fuoda.sh.exe connect usuario@servidor
+fuoda.sh.exe connect --volume 40 -p 2222 alice@localhost
+fuoda.sh.exe connect -- -i ~/.ssh/id_ed25519 -t usuario@servidor "htop"
+```
+
+Use `--` quando o primeiro argumento do ssh puder ser confundido com `--volume`. Para usar outro cliente, defina `FUODA_SSH` (ex.: `$env:FUODA_SSH="C:\Windows\System32\OpenSSH\ssh.exe"`). Também funciona no Linux e no macOS.
+
 #### Release (linux & Mac)
 
 ```bash
