@@ -1,0 +1,14 @@
+# Cross-compila o fuoda.sh.exe (CGO + malgo/WASAPI) usando mingw-w64.
+# Uso: docker build -f Dockerfile.windows -o dist .
+FROM golang:1.23-bookworm AS build
+RUN apt-get update && apt-get install -y --no-install-recommends gcc-mingw-w64-x86-64 \
+    && rm -rf /var/lib/apt/lists/*
+WORKDIR /src
+COPY go.mod go.sum ./
+RUN go mod download
+COPY . .
+RUN CGO_ENABLED=1 GOOS=windows GOARCH=amd64 CC=x86_64-w64-mingw32-gcc \
+    go build -trimpath -ldflags="-s -w -extldflags=-static" -o /out/fuoda.sh.exe ./cmd/fuoda.sh
+
+FROM scratch
+COPY --from=build /out/fuoda.sh.exe /

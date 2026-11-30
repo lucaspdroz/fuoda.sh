@@ -8,13 +8,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"log"
 	"os"
-	"os/exec"
 	"os/signal"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"syscall"
 	"time"
@@ -24,7 +21,6 @@ import (
 	"github.com/charmbracelet/ssh"
 	"github.com/charmbracelet/wish"
 	"github.com/charmbracelet/wish/bubbletea"
-	"github.com/creack/pty"
 )
 
 type SoundCallback func(event string)
@@ -246,13 +242,6 @@ func (m handshakeModel) View() string {
 	return "\n" + boxStyle.Render(content) + "\n"
 }
 
-func defaultShell() string {
-	if runtime.GOOS == "darwin" {
-		return "/bin/zsh"
-	}
-	return "/bin/bash"
-}
-
 func handshakeMiddleware(cred Credential, onEvent SoundCallback) wish.Middleware {
 	return func(next ssh.Handler) ssh.Handler {
 		return func(s ssh.Session) {
@@ -300,15 +289,12 @@ func handshakeMiddleware(cred Credential, onEvent SoundCallback) wish.Middleware
 
 			wish.Println(s, "\r\n✔ Handshake validado! Injetando ambiente e abrindo shell...\r\n")
 
-			cmd := exec.Command(defaultShell())
-			cmd.Env = append(os.Environ(),
+			env := append(os.Environ(),
 				fmt.Sprintf("TERM=%s", ptyReq.Term),
 				"HANDSHAKE_VERIFIED=true",
 				fmt.Sprintf("HANDSHAKE_USER=%s", s.User()),
 			)
-
-			ptmx, err := pty.Start(cmd)
-			if err != nil {
+			if err := runShell(s, ptyReq, winCh, env); err != nil {
 				if onEvent != nil {
 					onEvent("error")
 				}
@@ -316,21 +302,6 @@ func handshakeMiddleware(cred Credential, onEvent SoundCallback) wish.Middleware
 				s.Exit(1)
 				return
 			}
-			defer ptmx.Close()
-
-			go func() {
-				for win := range winCh {
-					_ = pty.Setsize(ptmx, &pty.Winsize{
-						Rows: uint16(win.Height),
-						Cols: uint16(win.Width),
-					})
-				}
-			}()
-
-			go func() { _, _ = io.Copy(ptmx, s) }()
-			_, _ = io.Copy(s, ptmx)
-
-			_ = cmd.Wait()
 			next(s)
 		}
 	}

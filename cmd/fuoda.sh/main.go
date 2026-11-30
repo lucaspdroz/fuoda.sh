@@ -44,6 +44,8 @@ func main() {
 		err = sshCommand(append([]string{"--keygen"}, os.Args[2:]...))
 	case "ssh":
 		err = sshCommand(os.Args[2:])
+	case "connect":
+		err = connectCommand(os.Args[2:])
 	case "shell":
 		err = shellCommand(os.Args[2:])
 	case "__play":
@@ -75,6 +77,10 @@ Shell com sons (wrapper de PTY):
 
 Servidor SSH com Handshake Sonoro:
   fuoda.sh ssh [--keygen] [--cred caminho.json] [--addr :2222] [--volume 100]
+
+Cliente SSH com som (usa o ssh do sistema; toca success/error ao sair):
+  fuoda.sh connect [--volume 0..100] [--] <argumentos do ssh>
+  ex.: fuoda.sh connect -p 2222 alice@localhost
 
 Áudios externos:
   ~/.local/share/fuoda.sh/sounds/
@@ -376,7 +382,7 @@ func launch(path string, volume int, syncPlay bool) error {
 	cmd.Stdin = nil
 	cmd.Stdout = io.Discard
 	cmd.Stderr = io.Discard
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+	cmd.SysProcAttr = detachedProcAttr()
 	if err := cmd.Start(); err != nil {
 		return err
 	}
